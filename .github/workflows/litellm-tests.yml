@@ -39,7 +39,7 @@ jobs:
   smoke-tests:
     name: Smoke Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       LITELLM_PROXY_BASE_URL: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_PROXY_BASE_URL_PROD || secrets.LITELLM_PROXY_BASE_URL_STAGING }}
       LITELLM_MASTER_KEY: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_MASTER_KEY_PROD || secrets.LITELLM_MASTER_KEY_STAGING }}
@@ -50,10 +50,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -66,6 +66,23 @@ jobs:
 
       - name: Install dependencies
         run: pip install -e .
+
+      - name: Start LiteLLM + PostgreSQL
+        run: docker compose up -d
+
+      - name: Wait for LiteLLM to be healthy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4000/health/liveliness > /dev/null; then
+              echo "LiteLLM is healthy after $((i * 5))s"
+              exit 0
+            fi
+            echo "  Waiting... ($i/30)"
+            sleep 5
+          done
+          echo "ERROR: LiteLLM did not become healthy"
+          docker compose logs litellm
+          exit 1
 
       - name: Run smoke tests
         run: |
@@ -80,7 +97,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-test-results
           path: results/
@@ -88,11 +105,15 @@ jobs:
 
       - name: Publish test report
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v2
         with:
           name: Smoke Test Results
           path: results/smoke-results.xml
           reporter: java-junit
+
+      - name: Dump Docker logs on failure
+        if: failure()
+        run: docker compose logs
 
   regression-tests:
     name: Regression Tests
@@ -112,10 +133,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -128,6 +149,23 @@ jobs:
 
       - name: Install dependencies
         run: pip install -e .
+
+      - name: Start LiteLLM + PostgreSQL
+        run: docker compose up -d
+
+      - name: Wait for LiteLLM to be healthy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4000/health/liveliness > /dev/null; then
+              echo "LiteLLM is healthy after $((i * 5))s"
+              exit 0
+            fi
+            echo "  Waiting... ($i/30)"
+            sleep 5
+          done
+          echo "ERROR: LiteLLM did not become healthy"
+          docker compose logs litellm
+          exit 1
 
       - name: Run regression tests
         run: |
@@ -143,7 +181,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: regression-test-results
           path: results/
@@ -151,11 +189,15 @@ jobs:
 
       - name: Publish test report
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v2
         with:
           name: Regression Test Results
           path: results/regression-results.xml
           reporter: java-junit
+
+      - name: Dump Docker logs on failure
+        if: failure()
+        run: docker compose logs
 
   notify:
     name: Notify
@@ -165,7 +207,7 @@ jobs:
     steps:
       - name: Send Slack notification
         if: vars.SLACK_WEBHOOK_URL != ''
-        uses: slackapi/slack-github-action@v2.0.0
+        uses: slackapi/slack-github-action@v2.1.1
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
