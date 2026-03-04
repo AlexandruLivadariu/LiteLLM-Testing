@@ -37,9 +37,9 @@ That's it. The `make setup` command starts Docker containers, waits for the prox
 Run a specific category:
 
 ```bash
-pytest -m chat -v          # Chat completion tests only
-pytest -m auth -v          # Authentication tests only
-pytest -m "smoke and chat" # Smoke-level chat tests
+python3 -m pytest -m chat -v          # Chat completion tests only
+python3 -m pytest -m auth -v          # Authentication tests only
+python3 -m pytest -m "smoke and chat" # Smoke-level chat tests
 ```
 
 ## Test Categories
@@ -144,6 +144,17 @@ pytest -m smoke -v --env production # reads .env.production
 | [CI/CD](docs/ci-cd.md) | GitHub Actions pipelines, secrets, notifications |
 | [Contributing](docs/contributing.md) | How to add tests, conventions, PR checklist |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues and fixes |
+
+## CI/CD
+
+GitHub Actions runs the same Docker Compose stack on every push/PR — no external proxy needed. See [CI/CD docs](docs/ci-cd.md) for secrets setup.
+
+| Trigger | Jobs |
+|---------|------|
+| Push to `main` | Smoke → Regression |
+| Pull request | Smoke only |
+| Manual dispatch | Smoke, or Smoke → Regression (selectable) |
+| Daily 06:00 UTC | Full nightly regression |
 
 ## Teardown
 

@@ -34,7 +34,7 @@ RESPONSE=$(curl -sf -X POST "$PROXY_URL/key/generate" \
         "metadata": {"purpose": "local-testing"}
     }')
 
-TEST_KEY=$(echo "$RESPONSE" | python -c "import sys, json; print(json.load(sys.stdin)['key'])" 2>/dev/null || echo "")
+TEST_KEY=$(echo "$RESPONSE" | python3 -c "import sys, json; print(json.load(sys.stdin)['key'])" 2>/dev/null || echo "")
 
 if [ -n "$TEST_KEY" ]; then
     echo "==> Test API key created: ${TEST_KEY:0:10}..."

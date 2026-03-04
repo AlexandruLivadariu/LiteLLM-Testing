@@ -24,7 +24,7 @@ logs: ## Tail LiteLLM proxy logs
 # ---------------------------------------------------------------------------
 
 install: ## Install Python test dependencies
-	pip install -e .
+	python3 -m pip install -e .
 
 setup: up ## Full local setup: start Docker, wait for healthy, create test key
 	bash scripts/setup_local.sh

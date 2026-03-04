@@ -200,10 +200,12 @@ def openai_client(litellm_base_url, test_api_key) -> openai.OpenAI:
 
 @pytest.fixture(scope="session")
 def async_openai_client(litellm_base_url, test_api_key) -> openai.AsyncOpenAI:
-    return openai.AsyncOpenAI(
+    client = openai.AsyncOpenAI(
         base_url=f"{litellm_base_url}/v1",
         api_key=test_api_key,
     )
+    yield client
+    client.close()
 
 
 # ---------------------------------------------------------------------------

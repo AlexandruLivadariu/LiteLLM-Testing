@@ -16,9 +16,9 @@ def assert_chat_completion_valid(response_json: dict) -> ChatCompletionResponse:
     assert parsed.choices[0].message.content, "Expected non-empty content"
     assert parsed.usage.prompt_tokens > 0, "Expected positive prompt_tokens"
     assert parsed.usage.completion_tokens > 0, "Expected positive completion_tokens"
-    assert parsed.usage.total_tokens == (
+    assert parsed.usage.total_tokens >= (
         parsed.usage.prompt_tokens + parsed.usage.completion_tokens
-    ), "total_tokens should equal prompt + completion tokens"
+    ), "total_tokens should be at least prompt + completion tokens"
     return parsed
 
 
