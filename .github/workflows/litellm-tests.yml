@@ -88,7 +88,7 @@ jobs:
 
       - name: Publish test report
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v2
         with:
           name: Smoke Test Results
           path: results/smoke-results.xml
@@ -151,7 +151,7 @@ jobs:
 
       - name: Publish test report
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v2
         with:
           name: Regression Test Results
           path: results/regression-results.xml
