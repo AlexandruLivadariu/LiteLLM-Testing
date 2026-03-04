@@ -1,0 +1,52 @@
+[project]
+name = "litellm-deployment-tests"
+version = "1.0.0"
+description = "Enterprise deployment validation test suite for LiteLLM proxy"
+requires-python = ">=3.11"
+dependencies = [
+    "pytest>=8.0,<9.0",
+    "pytest-asyncio>=0.24,<1.0",
+    "pytest-timeout>=2.3,<3.0",
+    "pytest-xdist>=3.5,<4.0",
+    "pytest-html>=4.1,<5.0",
+    "httpx>=0.27,<1.0",
+    "openai>=1.50,<2.0",
+    "pydantic>=2.5,<3.0",
+    "python-dotenv>=1.0,<2.0",
+    "tenacity>=8.2,<10.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+timeout = 60
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "--tb=short",
+]
+markers = [
+    "smoke: Critical path tests that must pass for deployment to be considered healthy",
+    "regression: Full regression tests covering all functionality",
+    "auth: Authentication and authorization tests",
+    "chat: Chat completions endpoint tests",
+    "embeddings: Embedding endpoint tests",
+    "models: Model management and routing tests",
+    "ratelimit: Rate limiting and budget enforcement tests",
+    "errors: Error handling and edge case tests",
+    "admin: Admin API management tests",
+    "schema: Response schema compliance tests",
+    "images: Image generation endpoint tests",
+    "observability: Logging and observability tests",
+    "slow: Tests that take longer than 30 seconds to execute",
+    "destructive: Tests that create/modify/delete proxy resources (keys, teams)",
+    "concurrency: Concurrent load and resilience tests",
+    "latency: Response time and performance validation tests",
+    "headers: Response header validation tests",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:httpx.*",
+]

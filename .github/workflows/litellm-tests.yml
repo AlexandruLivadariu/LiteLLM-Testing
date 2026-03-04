@@ -1,0 +1,184 @@
+name: LiteLLM Deployment Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      test_scope:
+        description: "Test scope"
+        required: true
+        type: choice
+        options:
+          - smoke
+          - regression
+
+permissions:
+  contents: read
+  checks: write
+
+# Cancel in-progress runs on the same branch/PR when a new one is triggered.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# For push/PR triggers, default to staging. For workflow_dispatch, use the selected env.
+env:
+  TARGET_ENV: ${{ inputs.environment || 'staging' }}
+
+jobs:
+  smoke-tests:
+    name: Smoke Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LITELLM_PROXY_BASE_URL: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_PROXY_BASE_URL_PROD || secrets.LITELLM_PROXY_BASE_URL_STAGING }}
+      LITELLM_MASTER_KEY: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_MASTER_KEY_PROD || secrets.LITELLM_MASTER_KEY_STAGING }}
+      LITELLM_TEST_API_KEY: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_TEST_API_KEY_PROD || secrets.LITELLM_TEST_API_KEY_STAGING }}
+      LITELLM_CHAT_MODELS: ${{ vars.LITELLM_CHAT_MODELS }}
+      LITELLM_EMBEDDING_MODELS: ${{ vars.LITELLM_EMBEDDING_MODELS }}
+      LITELLM_IMAGE_MODELS: ${{ vars.LITELLM_IMAGE_MODELS }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pip-
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Run smoke tests
+        run: |
+          mkdir -p results
+          pytest -m smoke \
+            --timeout=30 \
+            --tb=short \
+            --junitxml=results/smoke-results.xml \
+            --html=results/smoke-report.html \
+            --self-contained-html \
+            -v
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: results/
+          retention-days: 30
+
+      - name: Publish test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Smoke Test Results
+          path: results/smoke-results.xml
+          reporter: java-junit
+
+  regression-tests:
+    name: Regression Tests
+    needs: smoke-tests
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.test_scope != 'smoke') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LITELLM_PROXY_BASE_URL: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_PROXY_BASE_URL_PROD || secrets.LITELLM_PROXY_BASE_URL_STAGING }}
+      LITELLM_MASTER_KEY: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_MASTER_KEY_PROD || secrets.LITELLM_MASTER_KEY_STAGING }}
+      LITELLM_TEST_API_KEY: ${{ (inputs.environment || 'staging') == 'production' && secrets.LITELLM_TEST_API_KEY_PROD || secrets.LITELLM_TEST_API_KEY_STAGING }}
+      LITELLM_CHAT_MODELS: ${{ vars.LITELLM_CHAT_MODELS }}
+      LITELLM_EMBEDDING_MODELS: ${{ vars.LITELLM_EMBEDDING_MODELS }}
+      LITELLM_IMAGE_MODELS: ${{ vars.LITELLM_IMAGE_MODELS }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pip-
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Run regression tests
+        run: |
+          mkdir -p results
+          pytest -m regression \
+            --run-destructive \
+            --timeout=60 \
+            --tb=short \
+            --junitxml=results/regression-results.xml \
+            --html=results/regression-report.html \
+            --self-contained-html \
+            -v
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-test-results
+          path: results/
+          retention-days: 30
+
+      - name: Publish test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Regression Test Results
+          path: results/regression-results.xml
+          reporter: java-junit
+
+  notify:
+    name: Notify
+    needs: [smoke-tests, regression-tests]
+    if: false  # Slack notifications disabled — re-enable by changing to: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Slack notification
+        if: vars.SLACK_WEBHOOK_URL != ''
+        uses: slackapi/slack-github-action@v2.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": "LiteLLM Tests (${{ env.TARGET_ENV }}): smoke=${{ needs.smoke-tests.result }}, regression=${{ needs.regression-tests.result }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*LiteLLM Deployment Tests* (${{ env.TARGET_ENV }})\n*Smoke:* ${{ needs.smoke-tests.result }} | *Regression:* ${{ needs.regression-tests.result }}\n*Commit:* `${{ github.sha }}` by ${{ github.actor }}\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run>"
+                  }
+                }
+              ]
+            }

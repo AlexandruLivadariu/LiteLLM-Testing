@@ -1,0 +1,102 @@
+name: Nightly Regression Tests
+
+on:
+  schedule:
+    # Daily at 06:00 UTC
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+# Allow only one nightly run at a time; do not cancel in-progress (let it finish).
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  nightly-regression:
+    name: Nightly Regression (Staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LITELLM_PROXY_BASE_URL: ${{ secrets.LITELLM_PROXY_BASE_URL_STAGING }}
+      LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY_STAGING }}
+      LITELLM_TEST_API_KEY: ${{ secrets.LITELLM_TEST_API_KEY_STAGING }}
+      LITELLM_CHAT_MODELS: ${{ vars.LITELLM_CHAT_MODELS }}
+      LITELLM_EMBEDDING_MODELS: ${{ vars.LITELLM_EMBEDDING_MODELS }}
+      LITELLM_IMAGE_MODELS: ${{ vars.LITELLM_IMAGE_MODELS }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pip-
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Run full regression
+        run: |
+          mkdir -p results
+          pytest -m regression \
+            --run-destructive \
+            --timeout=60 \
+            --tb=short \
+            --junitxml=results/nightly-results.xml \
+            --html=results/nightly-report.html \
+            --self-contained-html \
+            -v
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-regression-results
+          path: results/
+          retention-days: 30
+
+      - name: Publish test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Nightly Regression Results
+          path: results/nightly-results.xml
+          reporter: java-junit
+
+  notify-on-failure:
+    name: Notify on Failure
+    needs: nightly-regression
+    if: false  # Slack notifications disabled — re-enable by changing to: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Slack failure alert
+        if: vars.SLACK_WEBHOOK_URL != ''
+        uses: slackapi/slack-github-action@v2.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": "Nightly LiteLLM regression FAILED",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": ":red_circle: *Nightly LiteLLM Regression FAILED*\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run>"
+                  }
+                }
+              ]
+            }
