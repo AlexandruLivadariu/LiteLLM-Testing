@@ -104,7 +104,7 @@ jobs:
     steps:
       - name: Send Slack failure alert
         if: vars.SLACK_WEBHOOK_URL != ''
-        uses: slackapi/slack-github-action@v2.1.1
+        uses: slackapi/slack-github-action@v3.0.1
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
